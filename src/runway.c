@@ -1,186 +1,111 @@
 #include "runway.h"
 #include "flight.h"
 
-/* Initialize every runway and the empty waiting queue. */
-void initRunwayManager(RunwayManager *manager)
+void initRunwayManager(RunwayManager *m)
 {
     int i;
+    if (!m) return;
 
-    if (manager == NULL)
-        return;
-
-    manager->waitingQueue.front = NULL;
-    manager->waitingQueue.rear = NULL;
-    manager->waitingQueue.count = 0;
+    m->waitingQueue.front = m->waitingQueue.rear = NULL;
 
     for (i = 0; i < MAX_RUNWAYS; i++) {
-        manager->runways[i].runwayId = i + 1;
-        manager->runways[i].status = FREE;
-        manager->runways[i].currentFlight = NULL;
-        manager->runways[i].freeAt = (time_t)0;
+        m->runways[i].runwayId = i + 1;
+        m->runways[i].status = FREE;
+        m->runways[i].currentFlight = NULL;
+        m->runways[i].freeAt = 0;
     }
 }
 
-/* Add a registered flight at the rear of the FIFO queue. */
-int enqueueFlight(RunwayManager *manager, Flight *flight)
+int enqueueFlight(RunwayManager *m, Flight *f)
 {
-    QueueNode *newNode;
+    QueueNode *n;
+    if (!m || !f || f->status != REGISTERED) return 0;
 
-    if (manager == NULL || flight == NULL || flight->status != REGISTERED)
-        return 0;
+    n = malloc(sizeof(QueueNode));
+    if (!n) return 0;
+    n->flight = f;
+    n->next = NULL;
 
-    newNode = (QueueNode *)malloc(sizeof(QueueNode));
-    if (newNode == NULL)
-        return 0;
+    if (!m->waitingQueue.rear)
+        m->waitingQueue.front = n;
+    else
+        m->waitingQueue.rear->next = n;
 
-    newNode->flight = flight;
-    newNode->next = NULL;
-
-    if (manager->waitingQueue.rear == NULL) {
-        manager->waitingQueue.front = newNode;
-        manager->waitingQueue.rear = newNode;
-    } else {
-        manager->waitingQueue.rear->next = newNode;
-        manager->waitingQueue.rear = newNode;
-    }
-
-    manager->waitingQueue.count++;
-    updateFlightStatus(flight, WAITING, -1);
+    m->waitingQueue.rear = n;
+    updateFlightStatus(f, WAITING, -1);
     return 1;
 }
 
-/* Assign the front flight to the first free runway. Returns runway ID,
-   or -1 if the queue is empty or every runway is occupied. */
-int assignNextFlight(RunwayManager *manager)
+int assignNextFlight(RunwayManager *m)
 {
     int i;
-    QueueNode *frontNode;
-    Flight *flight;
+    QueueNode *n;
+    Flight *f;
 
-    if (manager == NULL || manager->waitingQueue.front == NULL)
-        return -1;
+    if (!m || !m->waitingQueue.front) return -1;
 
-    for (i = 0; i < MAX_RUNWAYS; i++) {
-        if (manager->runways[i].status == FREE)
-            break;
-    }
+    for (i = 0; i < MAX_RUNWAYS && m->runways[i].status != FREE; i++);
+    if (i == MAX_RUNWAYS) return -1;
 
-    if (i == MAX_RUNWAYS)
-        return -1;
+    n = m->waitingQueue.front;
+    f = n->flight;
+    m->waitingQueue.front = n->next;
+    if (!m->waitingQueue.front) m->waitingQueue.rear = NULL;
+    free(n);
 
-    frontNode = manager->waitingQueue.front;
-    flight = frontNode->flight;
-
-    manager->waitingQueue.front = frontNode->next;
-    if (manager->waitingQueue.front == NULL)
-        manager->waitingQueue.rear = NULL;
-
-    free(frontNode);
-    manager->waitingQueue.count--;
-
-    manager->runways[i].status = OCCUPIED;
-    manager->runways[i].currentFlight = flight;
-    manager->runways[i].freeAt = (time_t)0;
-    updateFlightStatus(flight, ASSIGNED, manager->runways[i].runwayId);
-
-    return manager->runways[i].runwayId;
+    m->runways[i].status = OCCUPIED;
+    m->runways[i].currentFlight = f;
+    updateFlightStatus(f, ASSIGNED, i + 1);
+    return i + 1;
 }
 
-/* Complete the flight using the runway and make the runway free. */
-int releaseRunway(RunwayManager *manager, int runwayId)
+int releaseRunway(RunwayManager *m, int id)
 {
     int i;
+    if (!m) return 0;
 
-    if (manager == NULL)
-        return 0;
-
-    for (i = 0; i < MAX_RUNWAYS; i++) {
-        if (manager->runways[i].runwayId == runwayId) {
-            if (manager->runways[i].status != OCCUPIED)
-                return 0;
-
-            if (manager->runways[i].currentFlight != NULL)
-                updateFlightStatus(manager->runways[i].currentFlight,
-                                   COMPLETED, -1);
-
-            manager->runways[i].status = FREE;
-            manager->runways[i].currentFlight = NULL;
-            manager->runways[i].freeAt = time(NULL);
+    for (i = 0; i < MAX_RUNWAYS; i++)
+        if (m->runways[i].runwayId == id &&
+            m->runways[i].status == OCCUPIED) {
+            updateFlightStatus(m->runways[i].currentFlight, COMPLETED, -1);
+            m->runways[i].status = FREE;
+            m->runways[i].currentFlight = NULL;
+            m->runways[i].freeAt = time(NULL);
             return 1;
         }
-    }
-
     return 0;
 }
 
-/* Display flights from front to rear without removing them. */
-void displayWaitingQueue(const RunwayManager *manager)
+void displayWaitingQueue(const RunwayManager *m)
 {
-    QueueNode *current;
-    int position = 1;
-
-    if (manager == NULL || manager->waitingQueue.front == NULL) {
-        printf("\nNo flights waiting in the queue.\n");
+    QueueNode *p;
+    if (!m || !m->waitingQueue.front) {
+        printf("\nQueue is empty.\n");
         return;
     }
 
-    printf("\n========== WAITING FLIGHT QUEUE ==========\n");
-    current = manager->waitingQueue.front;
-
-    while (current != NULL) {
-        printf("%d. Flight ID: %s | Airline: %s\n",
-               position,
-               current->flight->flightId,
-               current->flight->airline);
-        current = current->next;
-        position++;
-    }
-
-    printf("==========================================\n");
+    for (p = m->waitingQueue.front; p; p = p->next)
+        printf("%s - %s\n", p->flight->flightId, p->flight->airline);
 }
 
-/* Display the status of all runways. */
-void displayRunways(const RunwayManager *manager)
+void displayRunways(const RunwayManager *m)
 {
     int i;
+    if (!m) return;
 
-    if (manager == NULL)
-        return;
-
-    printf("\n============= RUNWAY STATUS =============\n");
-    for (i = 0; i < MAX_RUNWAYS; i++) {
-        printf("Runway %d: ", manager->runways[i].runwayId);
-
-        if (manager->runways[i].status == FREE) {
-            printf("FREE\n");
-        } else {
-            printf("OCCUPIED");
-            if (manager->runways[i].currentFlight != NULL)
-                printf(" - Flight %s",
-                       manager->runways[i].currentFlight->flightId);
-            printf("\n");
-        }
-    }
-    printf("=========================================\n");
+    for (i = 0; i < MAX_RUNWAYS; i++)
+        printf("Runway %d: %s\n", i + 1,
+               m->runways[i].status == FREE ? "FREE" : "OCCUPIED");
 }
 
-/* Free queue nodes only; flight records belong to the flight registry. */
-void freeWaitingQueue(RunwayManager *manager)
+void freeWaitingQueue(RunwayManager *m)
 {
-    QueueNode *current;
-    QueueNode *temp;
+    QueueNode *p, *n;
+    if (!m) return;
 
-    if (manager == NULL)
-        return;
-
-    current = manager->waitingQueue.front;
-    while (current != NULL) {
-        temp = current;
-        current = current->next;
-        free(temp);
+    for (p = m->waitingQueue.front; p; p = n) {
+        n = p->next;
+        free(p);
     }
-
-    manager->waitingQueue.front = NULL;
-    manager->waitingQueue.rear = NULL;
-    manager->waitingQueue.count = 0;
+    m->waitingQueue.front = m->waitingQueue.rear = NULL;
 }
