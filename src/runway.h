@@ -3,40 +3,31 @@
 
 #include "../include/skyflow.h"
 
-/* Initialize all runways */
-void initRunways(Runway runways[], int count);
+/* Queue node stores the address of a registered flight. */
+typedef struct QueueNode {
+    Flight *flight;
+    struct QueueNode *next;
+} QueueNode;
 
-/* Display runway information */
-void displayRunways(const Runway runways[], int count);
+/* FIFO queue of flights waiting for a runway. */
+typedef struct {
+    QueueNode *front;
+    QueueNode *rear;
+    int count;
+} FlightQueue;
 
-/* Search runway using runway ID */
-Runway *findRunwayById(
-    Runway runways[],
-    int count,
-    int runwayId
-);
+/* Runway manager contains the runways and the waiting queue. */
+typedef struct {
+    Runway runways[MAX_RUNWAYS];
+    FlightQueue waitingQueue;
+} RunwayManager;
 
-/* Check runway availability */
-int isRunwayAvailable(
-    Runway runways[],
-    int count,
-    int runwayId
-);
-
-/* Assign a flight to a runway */
-int assignFlightToRunway(
-    Runway runways[],
-    int count,
-    int runwayId,
-    Flight *flight,
-    time_t freeAt
-);
-
-/* Release a runway */
-int releaseRunway(
-    Runway runways[],
-    int count,
-    int runwayId
-);
+void initRunwayManager(RunwayManager *manager);
+int enqueueFlight(RunwayManager *manager, Flight *flight);
+int assignNextFlight(RunwayManager *manager);
+int releaseRunway(RunwayManager *manager, int runwayId);
+void displayWaitingQueue(const RunwayManager *manager);
+void displayRunways(const RunwayManager *manager);
+void freeWaitingQueue(RunwayManager *manager);
 
 #endif
