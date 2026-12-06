@@ -3,26 +3,17 @@
 
 #include "../include/skyflow.h"
 
-typedef struct QueueNode {
-    Flight *flight;
-    struct QueueNode *next;
-} QueueNode;
-
 typedef struct {
-    QueueNode *front, *rear;
-} FlightQueue;
-
-typedef struct {
-    Runway runways[MAX_RUNWAYS];
-    FlightQueue waitingQueue;
+    Runway *runways;
+    int count;
 } RunwayManager;
 
-void initRunwayManager(RunwayManager *m);
-int enqueueFlight(RunwayManager *m, Flight *f);
-int assignNextFlight(RunwayManager *m);
+int initRunwayManager(RunwayManager *m);
+int findFreeRunway(const RunwayManager *m);
+Runway *findRunwayById(RunwayManager *m, int id);
+int assignFlightToRunway(RunwayManager *m, Flight *f);
 int releaseRunway(RunwayManager *m, int id);
-void displayWaitingQueue(const RunwayManager *m);
 void displayRunways(const RunwayManager *m);
-void freeWaitingQueue(RunwayManager *m);
+void freeRunwayManager(RunwayManager *m);
 
 #endif
