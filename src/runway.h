@@ -3,40 +3,27 @@
 
 #include "../include/skyflow.h"
 
-/* Initialize all runways */
-void initRunways(Runway runways[], int count);
+typedef struct MaintenanceNode {
+    int runwayId;
+    struct MaintenanceNode *next;
+} MaintenanceNode;
 
-/* Display runway information */
-void displayRunways(const Runway runways[], int count);
+typedef struct {
+    Runway *runways;
+    int count;
+    int underMaintenance[MAX_RUNWAYS];
+    MaintenanceNode *front, *rear;
+} RunwayManager;
 
-/* Search runway using runway ID */
-Runway *findRunwayById(
-    Runway runways[],
-    int count,
-    int runwayId
-);
-
-/* Check runway availability */
-int isRunwayAvailable(
-    Runway runways[],
-    int count,
-    int runwayId
-);
-
-/* Assign a flight to a runway */
-int assignFlightToRunway(
-    Runway runways[],
-    int count,
-    int runwayId,
-    Flight *flight,
-    time_t freeAt
-);
-
-/* Release a runway */
-int releaseRunway(
-    Runway runways[],
-    int count,
-    int runwayId
-);
+int initRunwayManager(RunwayManager *m);
+int findFreeRunway(const RunwayManager *m);
+Runway *findRunwayById(RunwayManager *m, int id);
+int assignFlightToRunway(RunwayManager *m, Flight *f);
+int releaseRunway(RunwayManager *m, int id);
+int addMaintenanceRequest(RunwayManager *m, int id);
+int processMaintenance(RunwayManager *m);
+void displayMaintenanceQueue(const RunwayManager *m);
+void displayRunways(const RunwayManager *m);
+void freeRunwayManager(RunwayManager *m);
 
 #endif
