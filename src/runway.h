@@ -1,29 +1,37 @@
+
 #ifndef RUNWAY_H
 #define RUNWAY_H
 
 #include "../include/skyflow.h"
 
-typedef struct MaintenanceNode {
-    int runwayId;
-    struct MaintenanceNode *next;
-} MaintenanceNode;
+int initRunways(
+    Runway **runways,
+    int numberOfRunways
+);
 
-typedef struct {
-    Runway *runways;
-    int count;
-    int underMaintenance[MAX_RUNWAYS];
-    MaintenanceNode *front, *rear;
-} RunwayManager;
+int checkAvailability(
+    const Runway *runways,
+    int numberOfRunways
+);
 
-int initRunwayManager(RunwayManager *m);
-int findFreeRunway(const RunwayManager *m);
-Runway *findRunwayById(RunwayManager *m, int id);
-int assignFlightToRunway(RunwayManager *m, Flight *f);
-int releaseRunway(RunwayManager *m, int id);
-int addMaintenanceRequest(RunwayManager *m, int id);
-int processMaintenance(RunwayManager *m);
-void displayMaintenanceQueue(const RunwayManager *m);
-void displayRunways(const RunwayManager *m);
-void freeRunwayManager(RunwayManager *m);
+int assignRunway(
+    Runway *runways,
+    int numberOfRunways,
+    Flight *flight
+);
+
+int releaseRunway(
+    Runway *runways,
+    int numberOfRunways,
+    int runwayId
+);
+
+void displayRunwayStatus(
+    const Runway *runways,
+    int numberOfRunways
+);
+
+void freeRunways(Runway *runways);
 
 #endif
+
