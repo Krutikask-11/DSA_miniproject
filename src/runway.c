@@ -1,151 +1,144 @@
+
 #include "runway.h"
-#include "flight.h"
 
-int initRunwayManager(RunwayManager *m)
+/* Allocate and initialize all runways */
+int initRunways(Runway **runways, int numberOfRunways)
 {
     int i;
-    if (!m) return 0;
 
-    m->count = MAX_RUNWAYS;
-    m->runways = malloc(m->count * sizeof(Runway));
-    if (!m->runways) return 0;
+    if (runways == NULL ||
+        numberOfRunways < 1 ||
+        numberOfRunways > MAX_RUNWAYS)
+        return 0;
 
-    m->front = m->rear = NULL;
-    for (i = 0; i < m->count; i++) {
-        m->runways[i].runwayId = i + 1;
-        m->runways[i].status = FREE;
-        m->runways[i].currentFlight = NULL;
-        m->runways[i].freeAt = 0;
-        m->underMaintenance[i] = 0;
+    *runways = (Runway *)malloc(
+        numberOfRunways * sizeof(Runway)
+    );
+
+    if (*runways == NULL)
+        return 0;
+
+    for (i = 0; i < numberOfRunways; i++) {
+        (*runways)[i].runwayId = i + 1;
+        (*runways)[i].status = FREE;
+        (*runways)[i].currentFlight = NULL;
+        (*runways)[i].freeAt = (time_t)0;
     }
+
     return 1;
 }
 
-int findFreeRunway(const RunwayManager *m)
+/* Count the number of free runways */
+int checkAvailability(
+    const Runway *runways,
+    int numberOfRunways)
 {
     int i;
-    if (!m || !m->runways) return -1;
+    int count = 0;
 
-    for (i = 0; i < m->count; i++)
-        if (m->runways[i].status == FREE && !m->underMaintenance[i])
-            return i;
-    return -1;
-}
-
-Runway *findRunwayById(RunwayManager *m, int id)
-{
-    int i;
-    if (!m || !m->runways) return NULL;
-
-    for (i = 0; i < m->count; i++)
-        if (m->runways[i].runwayId == id)
-            return &m->runways[i];
-    return NULL;
-}
-
-int assignFlightToRunway(RunwayManager *m, Flight *f)
-{
-    int i;
-    if (!m || !f || !m->runways) return 0;
-
-    i = findFreeRunway(m);
-    if (i == -1) return 0;
-
-    m->runways[i].status = OCCUPIED;
-    m->runways[i].currentFlight = f;
-    updateFlightStatus(f, ASSIGNED, i + 1);
-    return i + 1;
-}
-
-int releaseRunway(RunwayManager *m, int id)
-{
-    Runway *r = findRunwayById(m, id);
-    if (!r || r->status != OCCUPIED || !r->currentFlight)
+    if (runways == NULL)
         return 0;
 
-    updateFlightStatus(r->currentFlight, COMPLETED, -1);
-    r->status = FREE;
-    r->currentFlight = NULL;
-    r->freeAt = time(NULL);
-    return 1;
-}
-
-int addMaintenanceRequest(RunwayManager *m, int id)
-{
-    int i;
-    MaintenanceNode *n;
-    if (!m || !m->runways) return 0;
-
-    for (i = 0; i < m->count && m->runways[i].runwayId != id; i++);
-    if (i == m->count || m->runways[i].status != FREE ||
-        m->underMaintenance[i])
-        return 0;
-
-    n = malloc(sizeof(MaintenanceNode));
-    if (!n) return 0;
-
-    n->runwayId = id;
-    n->next = NULL;
-    if (m->rear) m->rear->next = n;
-    else m->front = n;
-    m->rear = n;
-    m->underMaintenance[i] = 1;
-    return 1;
-}
-
-int processMaintenance(RunwayManager *m)
-{
-    int id, i;
-    MaintenanceNode *n;
-    if (!m || !m->front) return -1;
-
-    n = m->front;
-    id = n->runwayId;
-    m->front = n->next;
-    if (!m->front) m->rear = NULL;
-    free(n);
-
-    for (i = 0; i < m->count; i++)
-        if (m->runways[i].runwayId == id) {
-            m->underMaintenance[i] = 0;
-            return id;
+    for (i = 0; i < numberOfRunways; i++) {
+        if (runways[i].status == FREE &&
+            runways[i].currentFlight == NULL) {
+            count++;
         }
+    }
+
+    return count;
+}
+
+/* Assign the first available runway to a flight */
+int assignRunway(
+    Runway *runways,
+    int numberOfRunways,
+    Flight *flight)
+{
+    int i;
+
+    if (runways == NULL || flight == NULL)
+        return -1;
+
+    if (flight->status != WAITING)
+        return -1;
+
+    for (i = 0; i < numberOfRunways; i++) {
+
+        if (runways[i].status == FREE &&
+            runways[i].currentFlight == NULL) {
+
+            runways[i].status = OCCUPIED;
+            runways[i].currentFlight = flight;
+            runways[i].freeAt = (time_t)0;
+
+            return runways[i].runwayId;
+        }
+    }
+
     return -1;
 }
 
-void displayMaintenanceQueue(const RunwayManager *m)
+/* Release an occupied runway */
+int releaseRunway(
+    Runway *runways,
+    int numberOfRunways,
+    int runwayId)
 {
-    MaintenanceNode *p;
-    if (!m || !m->front) {
-        printf("Maintenance queue is empty.\n");
+    int i;
+
+    if (runways == NULL)
+        return 0;
+
+    for (i = 0; i < numberOfRunways; i++) {
+
+        if (runways[i].runwayId == runwayId &&
+            runways[i].status == OCCUPIED &&
+            runways[i].currentFlight != NULL) {
+
+            runways[i].status = FREE;
+            runways[i].currentFlight = NULL;
+            runways[i].freeAt = (time_t)0;
+
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* Display the status of all runways */
+void displayRunwayStatus(
+    const Runway *runways,
+    int numberOfRunways)
+{
+    int i;
+
+    if (runways == NULL) {
+        printf("Runway information unavailable.\n");
         return;
     }
-    for (p = m->front; p; p = p->next)
-        printf("Runway %d\n", p->runwayId);
-}
 
-void displayRunways(const RunwayManager *m)
-{
-    int i;
-    if (!m || !m->runways) return;
+    printf("\n========== RUNWAY STATUS ==========\n");
 
-    for (i = 0; i < m->count; i++)
-        printf("Runway %d: %s\n", m->runways[i].runwayId,
-               m->underMaintenance[i] ? "MAINTENANCE" :
-               (m->runways[i].status == FREE ? "FREE" : "OCCUPIED"));
-}
+    for (i = 0; i < numberOfRunways; i++) {
 
-void freeRunwayManager(RunwayManager *m)
-{
-    MaintenanceNode *p, *n;
-    if (!m) return;
+        printf("Runway %d: ", runways[i].runwayId);
 
-    for (p = m->front; p; p = n) {
-        n = p->next;
-        free(p);
+        if (runways[i].status == FREE) {
+            printf("FREE\n");
+        }
+        else {
+            printf("OCCUPIED by %s\n",
+                   runways[i].currentFlight->flightId);
+        }
     }
-    free(m->runways);
-    m->runways = NULL;
-    m->front = m->rear = NULL;
-    m->count = 0;
+
+    printf("===================================\n");
+}
+
+/* Release dynamically allocated runway memory */
+void freeRunways(Runway *runways)
+{
+    free(runways);
 }
