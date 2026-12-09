@@ -1,449 +1,261 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+
 #include "scheduler.h"
 
-
-// =====================================
-// 1. INITIALIZE SCHEDULER
-// =====================================
-
-void initializeScheduler(Scheduler *s)
+/* Initialize flight registry, queues and runways */
+int initScheduler(
+    Scheduler *scheduler,
+    int numberOfRunways)
 {
-    s->normalQueue.front = 0;
-    s->normalQueue.rear = -1;
-    s->normalQueue.count = 0;
+    if (scheduler == NULL)
+        return 0;
 
-    s->priorityQueue.size = 0;
+    scheduler->runways = NULL;
+    scheduler->numberOfRunways = 0;
+    scheduler->nextSequence = 1;
 
-    s->head = NULL;
+    initFlightRegistry(&scheduler->registry);
+    initRequestSystem(&scheduler->requests);
 
-    strcpy(s->runways[0].name, "09L/27R");
-    strcpy(s->runways[1].name, "09R/27L");
-    strcpy(s->runways[2].name, "14/32");
+    if (!initRunways(
+            &scheduler->runways,
+            numberOfRunways)) {
 
-    for (int i = 0; i < MAX_RUNWAYS; i++)
-    {
-        s->runways[i].occupied = 0;
+        freeRequestSystem(&scheduler->requests);
+        freeFlightRegistry(&scheduler->registry);
+
+        return 0;
     }
+
+    scheduler->numberOfRunways = numberOfRunways;
+
+    return 1;
 }
 
-
-// =====================================
-// 2. NORMAL QUEUE OPERATIONS
-// =====================================
-
-void enqueueFlight(Scheduler *s, Flight f)
+/* Free all dynamically allocated system memory */
+void destroyScheduler(Scheduler *scheduler)
 {
-    Queue *q = &s->normalQueue;
-
-    if (q->count == MAX_FLIGHTS)
-    {
-        printf("Queue is full!\n");
+    if (scheduler == NULL)
         return;
-    }
 
-    q->rear = (q->rear + 1) % MAX_FLIGHTS;
+    freeRequestSystem(&scheduler->requests);
+    freeRunways(scheduler->runways);
+    freeFlightRegistry(&scheduler->registry);
 
-    q->items[q->rear] = f;
-
-    q->count++;
-
-    printf("Flight added to normal queue.\n");
+    scheduler->runways = NULL;
+    scheduler->numberOfRunways = 0;
 }
 
-
-// Remove flight from normal queue
-
-Flight dequeueFlight(Queue *q)
+/* Submit a registered flight to the waiting system */
+int submitFlightRequest(
+    Scheduler *scheduler,
+    const char *flightId)
 {
-    Flight f = q->items[q->front];
+    Flight *flight;
 
-    q->front = (q->front + 1) % MAX_FLIGHTS;
+    if (scheduler == NULL || flightId == NULL)
+        return 0;
 
-    q->count--;
-
-    return f;
-}
-
-
-// =====================================
-// 3. PRIORITY QUEUE OPERATIONS
-// =====================================
-
-void enqueuePriorityFlight(Scheduler *s, Flight f)
-{
-    PriorityQueue *pq = &s->priorityQueue;
-
-    if (pq->size == MAX_FLIGHTS)
-    {
-        printf("Priority queue is full!\n");
-        return;
-    }
-
-    int i = pq->size;
-
-    pq->items[i] = f;
-
-    pq->size++;
-
-    // Heap insertion
-
-    while (i > 0)
-    {
-        int parent = (i - 1) / 2;
-
-        if (pq->items[parent].priority <=
-            pq->items[i].priority)
-        {
-            break;
-        }
-
-        Flight temp = pq->items[parent];
-
-        pq->items[parent] = pq->items[i];
-
-        pq->items[i] = temp;
-
-        i = parent;
-    }
-
-    printf("Priority flight added successfully.\n");
-}
-
-
-// Remove highest priority flight
-
-Flight dequeuePriority(PriorityQueue *pq)
-{
-    Flight result = pq->items[0];
-
-    pq->items[0] = pq->items[pq->size - 1];
-
-    pq->size--;
-
-    int i = 0;
-
-    // Heap adjustment
-
-    while (1)
-    {
-        int left = 2 * i + 1;
-        int right = 2 * i + 2;
-        int smallest = i;
-
-        if (left < pq->size &&
-            pq->items[left].priority <
-            pq->items[smallest].priority)
-        {
-            smallest = left;
-        }
-
-        if (right < pq->size &&
-            pq->items[right].priority <
-            pq->items[smallest].priority)
-        {
-            smallest = right;
-        }
-
-        if (smallest == i)
-        {
-            break;
-        }
-
-        Flight temp = pq->items[i];
-
-        pq->items[i] = pq->items[smallest];
-
-        pq->items[smallest] = temp;
-
-        i = smallest;
-    }
-
-    return result;
-}
-
-
-// =====================================
-// 4. DISPLAY WAITING FLIGHTS
-// =====================================
-
-void displayWaitingFlights(Scheduler *s)
-{
-    printf("\n--- NORMAL QUEUE ---\n");
-
-    Queue *q = &s->normalQueue;
-
-    if (q->count == 0)
-    {
-        printf("No normal flights waiting.\n");
-    }
-    else
-    {
-        for (int i = 0; i < q->count; i++)
-        {
-            int index = (q->front + i) % MAX_FLIGHTS;
-
-            printf("%s\n", q->items[index].flightID);
-        }
-    }
-
-    printf("\n--- PRIORITY QUEUE ---\n");
-
-    PriorityQueue *pq = &s->priorityQueue;
-
-    if (pq->size == 0)
-    {
-        printf("No priority flights waiting.\n");
-    }
-    else
-    {
-        for (int i = 0; i < pq->size; i++)
-        {
-            printf("%s - Priority: %d\n",
-                   pq->items[i].flightID,
-                   pq->items[i].priority);
-        }
-    }
-}
-
-
-// =====================================
-// 5. ARRAY TRAVERSAL
-// FIND AVAILABLE RUNWAY
-// =====================================
-
-int findAvailableRunway(Scheduler *s)
-{
-    for (int i = 0; i < MAX_RUNWAYS; i++)
-    {
-        if (s->runways[i].occupied == 0)
-        {
-            return i;
-        }
-    }
-
-    return -1;
-}
-
-
-// =====================================
-// 6. LINKED LIST INSERTION
-// =====================================
-
-void insertScheduledFlight(Scheduler *s,
-                           Flight f,
-                           char runway[])
-{
-    Node *newNode = (Node *)malloc(sizeof(Node));
-
-    if (newNode == NULL)
-    {
-        printf("Memory allocation failed!\n");
-        return;
-    }
-
-    newNode->flight = f;
-
-    strcpy(newNode->runway, runway);
-
-    newNode->next = NULL;
-
-    if (s->head == NULL)
-    {
-        s->head = newNode;
-    }
-    else
-    {
-        Node *temp = s->head;
-
-        while (temp->next != NULL)
-        {
-            temp = temp->next;
-        }
-
-        temp->next = newNode;
-    }
-}
-
-
-// =====================================
-// 7. LINKED LIST TRAVERSAL
-// =====================================
-
-void displayScheduledFlights(Scheduler *s)
-{
-    Node *temp = s->head;
-
-    printf("\n--- SCHEDULED FLIGHTS ---\n");
-
-    if (temp == NULL)
-    {
-        printf("No scheduled flights.\n");
-        return;
-    }
-
-    while (temp != NULL)
-    {
-        printf("Flight ID: %s\n",
-               temp->flight.flightID);
-
-        printf("Runway: %s\n",
-               temp->runway);
-
-        printf("---------------------\n");
-
-        temp = temp->next;
-    }
-}
-
-
-// =====================================
-// 8. SEQUENTIAL PROCESSING
-// AND RUNWAY ASSIGNMENT
-// =====================================
-
-void scheduleNextFlight(Scheduler *s)
-{
-    Flight f;
-
-    int available = findAvailableRunway(s);
-
-    if (available == -1)
-    {
-        printf("All runways are occupied!\n");
-        return;
-    }
-
-    if (s->priorityQueue.size > 0)
-    {
-        f = dequeuePriority(&s->priorityQueue);
-    }
-    else if (s->normalQueue.count > 0)
-    {
-        f = dequeueFlight(&s->normalQueue);
-    }
-    else
-    {
-        printf("No flights waiting!\n");
-        return;
-    }
-
-    s->runways[available].occupied = 1;
-
-    s->runways[available].assignedFlight = f;
-
-    insertScheduledFlight(
-        s,
-        f,
-        s->runways[available].name
+    flight = findFlightById(
+        &scheduler->registry,
+        flightId
     );
 
-    printf("\nFlight Scheduled Successfully!\n");
+    if (flight == NULL || flight->status != REGISTERED)
+        return 0;
 
-    printf("Flight ID: %s\n", f.flightID);
+    flight->requestTime = time(NULL);
+    flight->requestSequence = scheduler->nextSequence++;
 
-    printf("Assigned Runway: %s\n",
-           s->runways[available].name);
+    /* Assign priority according to urgency */
+    if (flight->emergencyReason == MEDICAL) {
+        flight->priority = PRIORITY_MEDICAL;
+    }
+    else if (flight->emergencyReason == LOW_FUEL) {
+        flight->priority = PRIORITY_LOW_FUEL;
+    }
+    else if (flight->type == LANDING) {
+        flight->priority = PRIORITY_NORMAL_LANDING;
+    }
+    else {
+        flight->priority = PRIORITY_NORMAL_TAKEOFF;
+    }
+
+    if (!addRequest(&scheduler->requests, flight))
+        return 0;
+
+    printf("\nRequest accepted for flight %s.\n",
+           flight->flightId);
+
+    return 1;
 }
 
-
-// =====================================
-// 9. DISPLAY RUNWAY STATUS
-// =====================================
-
-void displayRunwayStatus(Scheduler *s)
+/* Select and assign the next waiting flight */
+int processNextFlight(Scheduler *scheduler)
 {
-    printf("\n--- RUNWAY STATUS ---\n");
+    Flight *flight;
+    Flight *removedFlight;
+    int runwayId;
 
-    for (int i = 0; i < MAX_RUNWAYS; i++)
-    {
-        printf("%d. %s : ",
-               i + 1,
-               s->runways[i].name);
+    if (scheduler == NULL)
+        return 0;
 
-        if (s->runways[i].occupied)
-        {
-            printf("Occupied (Flight: %s)\n",
-                   s->runways[i].assignedFlight.flightID);
-        }
-        else
-        {
-            printf("Available\n");
+    /* Check the next flight without removing it */
+    flight = getNextFlight(&scheduler->requests);
+
+    if (flight == NULL) {
+        printf("\nNo flights are waiting.\n");
+        return 0;
+    }
+
+    /* Check and allocate an available runway */
+    runwayId = assignRunway(
+        scheduler->runways,
+        scheduler->numberOfRunways,
+        flight
+    );
+
+    /* Do not remove the flight if all runways are busy */
+    if (runwayId == -1) {
+        printf("\nAll runways are occupied.\n");
+        printf("Flight %s remains in the waiting queue.\n",
+               flight->flightId);
+
+        return 0;
+    }
+
+    /* Remove flight only after successful runway assignment */
+    removedFlight = removeNextFlight(&scheduler->requests);
+
+    if (removedFlight != flight) {
+
+        /* Roll back the runway assignment if something went wrong */
+        releaseRunway(
+            scheduler->runways,
+            scheduler->numberOfRunways,
+            runwayId
+        );
+
+        printf("Scheduling error occurred.\n");
+        return 0;
+    }
+
+    /* Update flight status */
+    updateFlightStatus(
+        flight,
+        ASSIGNED,
+        runwayId
+    );
+
+    printf("\nFlight %s assigned successfully.\n",
+           flight->flightId);
+
+    printf("Assigned Runway: %d\n", runwayId);
+
+    return 1;
+}
+
+/* Complete the operation and release its runway */
+int completeOperation(
+    Scheduler *scheduler,
+    int runwayId)
+{
+    int i;
+    Flight *flight = NULL;
+
+    if (scheduler == NULL)
+        return 0;
+
+    /* Find the flight currently using this runway */
+    for (i = 0; i < scheduler->numberOfRunways; i++) {
+
+        if (scheduler->runways[i].runwayId == runwayId &&
+            scheduler->runways[i].status == OCCUPIED) {
+
+            flight = scheduler->runways[i].currentFlight;
+            break;
         }
     }
+
+    if (flight == NULL) {
+        printf("\nRunway is not occupied or ID is invalid.\n");
+        return 0;
+    }
+
+    /* Release the runway */
+    if (!releaseRunway(
+            scheduler->runways,
+            scheduler->numberOfRunways,
+            runwayId)) {
+
+        printf("Could not release runway.\n");
+        return 0;
+    }
+
+    /* Mark flight operation as completed */
+    updateFlightStatus(
+        flight,
+        COMPLETED,
+        -1
+    );
+
+    printf("\nFlight %s operation completed.\n",
+           flight->flightId);
+
+    printf("Runway %d is now FREE.\n", runwayId);
+
+    return 1;
 }
 
-
-// =====================================
-// 10. RESOURCE MANAGEMENT
-// RELEASE RUNWAY
-// =====================================
-
-void releaseRunway(Scheduler *s, int runwayNumber)
+/* Display the status of a particular flight */
+void showFlightStatus(
+    Scheduler *scheduler,
+    const char *flightId)
 {
-    if (runwayNumber < 1 ||
-        runwayNumber > MAX_RUNWAYS)
-    {
-        printf("Invalid runway number!\n");
+    Flight *flight;
+
+    if (scheduler == NULL || flightId == NULL)
+        return;
+
+    flight = findFlightById(
+        &scheduler->registry,
+        flightId
+    );
+
+    if (flight == NULL) {
+        printf("\nFlight ID not found.\n");
         return;
     }
 
-    int index = runwayNumber - 1;
+    printf("\nFlight ID: %s\n", flight->flightId);
+    printf("Airline: %s\n", flight->airline);
 
-    if (s->runways[index].occupied == 1)
-    {
-        printf("Flight %s has left runway %s.\n",
-               s->runways[index].assignedFlight.flightID,
-               s->runways[index].name);
+    printf("Status: ");
 
-        s->runways[index].occupied = 0;
+    switch (flight->status) {
 
-        printf("Runway released successfully!\n");
+        case REGISTERED:
+            printf("Registered\n");
+            break;
+
+        case WAITING:
+            printf("Waiting\n");
+            break;
+
+        case ASSIGNED:
+            printf("Assigned\n");
+            break;
+
+        case COMPLETED:
+            printf("Completed\n");
+            break;
+
+        default:
+            printf("Unknown\n");
     }
+
+    if (flight->assignedRunway == -1)
+        printf("Runway: Not assigned\n");
     else
-    {
-        printf("Runway is already available!\n");
-    }
+        printf("Runway: %d\n", flight->assignedRunway);
 }
 
-
-// =====================================
-// 11. POINTER DEMONSTRATION
-// =====================================
-
-void pointerDemo()
-{
-    Flight f = {"FL101", 1};
-
-    Flight *ptr = &f;
-
-    printf("\n--- POINTER DEMONSTRATION ---\n");
-
-    printf("Flight ID: %s\n", ptr->flightID);
-
-    printf("Priority: %d\n", ptr->priority);
-
-    printf("Address of Flight: %p\n", (void *)ptr);
-}
-
-
-// =====================================
-// 12. FREE LINKED LIST MEMORY
-// =====================================
-
-void freeScheduledFlights(Scheduler *s)
-{
-    Node *temp = s->head;
-
-    while (temp != NULL)
-    {
-        Node *next = temp->next;
-
-        free(temp);
-
-        temp = next;
-    }
-
-    s->head = NULL;
-}
